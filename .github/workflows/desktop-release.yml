@@ -1,0 +1,221 @@
+name: Desktop release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - pubspec.yaml
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.version.outputs.commit }}
+      changed: ${{ steps.version.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          fetch-depth: 0
+      - name: Check version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(awk '/^version: / { print $2; exit }' pubspec.yaml)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version in pubspec.yaml: $version"
+            exit 1
+          fi
+          tag="v$version"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$REF_TYPE" == "tag" ]]; then
+            tag=${INPUT_TAG:-$REF_NAME}
+            if [[ "$tag" != "v$version" && "$tag" != "v${version%%+*}" ]]; then
+              echo "::error::Tag $tag must match the version in pubspec.yaml, with or without build metadata."
+              exit 1
+            fi
+          else
+            if [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+              git cat-file -e "$BEFORE^{commit}" || { echo "::error::Previous commit is unavailable; cannot check the version change."; exit 1; }
+              previous=""
+              if git cat-file -e "$BEFORE:pubspec.yaml" 2>/dev/null; then
+                previous=$(git show "$BEFORE:pubspec.yaml" | awk '/^version: / { print $2; exit }')
+              fi
+              if [[ "$version" == "$previous" ]]; then
+                echo "changed=false" >> "$GITHUB_OUTPUT"
+                echo "Version unchanged; skipping release."
+                exit 0
+              fi
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    if: needs.version.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+            arch: x64
+          - os: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - os: macos-15
+            platform: macos
+            arch: arm64
+            native_arch: arm64
+          - os: macos-15-intel
+            platform: macos
+            arch: x64
+            native_arch: x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - run: flutter pub get --enforce-lockfile
+      - name: Build Windows
+        if: matrix.platform == 'windows'
+        run: flutter build windows --release
+      - name: Package Windows
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$($env:TAG.Substring(1))" packaging\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Linux
+        if: matrix.platform == 'linux'
+        run: flutter build linux --release
+      - name: Package Linux
+        if: matrix.platform == 'linux'
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          base=${version%%+*}
+          metadata=${version#"$base"}
+          version="${base/-/\~}$metadata"
+          dpkg --validate-version "$version"
+          root="$RUNNER_TEMP/package"
+          mkdir -p "$root/DEBIAN" "$root/opt/xp-initiative-tracker" "$root/usr/share/applications" dist
+          cp -a build/linux/x64/release/bundle/. "$root/opt/xp-initiative-tracker/"
+          cp README.md assets/fonts/OFL.txt "$root/opt/xp-initiative-tracker/"
+          cat > "$root/DEBIAN/control" <<EOF
+          Package: xp-initiative-tracker
+          Version: $version
+          Section: games
+          Priority: optional
+          Architecture: amd64
+          Maintainer: XP and Initiative Tracker contributors
+          Depends: libc6, libstdc++6, libgtk-3-0, libglib2.0-0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0
+          Description: XP and initiative tracker for tabletop role-playing games
+          EOF
+          cat > "$root/usr/share/applications/xp-initiative-tracker.desktop" <<EOF
+          [Desktop Entry]
+          Type=Application
+          Name=XP and Initiative Tracker
+          Exec=/opt/xp-initiative-tracker/xp_and_initiative_tracker
+          Terminal=false
+          Categories=Game;
+          EOF
+          dpkg-deb --build --root-owner-group "$root" dist/xp-initiative-tracker-linux-x64.deb
+      - name: Build macOS
+        if: matrix.platform == 'macos'
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          version=${TAG#v}
+          version=${version%%+*}
+          flutter build macos --release --build-name "${version%%-*}"
+      - name: Package macOS
+        if: matrix.platform == 'macos'
+        run: |
+          set -euo pipefail
+          app=build/macos/Build/Products/Release/xp_and_initiative_tracker.app
+          lipo "$app/Contents/MacOS/xp_and_initiative_tracker" -verify_arch "${{ matrix.native_arch }}"
+          mkdir -p dist "$RUNNER_TEMP/dmg"
+          cp -R "$app" "$RUNNER_TEMP/dmg/"
+          cp README.md assets/fonts/OFL.txt "$RUNNER_TEMP/dmg/"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          hdiutil create -volname "XP and Initiative Tracker" -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "dist/xp-initiative-tracker-macos-${{ matrix.arch }}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: desktop-release-${{ needs.version.outputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            if [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$COMMIT" ]]; then
+              echo "::error::Tag $TAG already points to a different commit."
+              exit 1
+            fi
+          fi
+          options=(--target "$COMMIT" --title "$TAG" --generate-notes)
+          version=${TAG%%+*}
+          if [[ "$version" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$TAG" dist/* "${options[@]}"
