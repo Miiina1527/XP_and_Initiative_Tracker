@@ -83,6 +83,21 @@ pueden omitir el sufijo de compilación `+...`. Los instaladores no están
 firmados ni notarizados, por lo que el sistema operativo puede mostrar
 advertencias.
 
+Tras publicar una release, el mismo flujo ejecuta las pruebas, compila la web
+y la despliega en GitHub Pages. En los ajustes del repositorio, selecciona
+**Settings > Pages > Build and deployment > Source > GitHub Actions**. La URL
+prevista es `https://miiina1527.github.io/XP_and_Initiative_Tracker/`. Las
+versiones preliminares también se publican. Para evitar un retroceso, el
+despliegue falla si la versión ya no coincide con la de `main`.
+Para publicar o repetir manualmente la versión actual sin crear otra release,
+ejecuta **Desktop release** desde Actions con una etiqueta existente de esa
+versión y activa `pages_only`. Esto publica el contenido actual de `main`.
+
+Al cambiar de dominio, los datos del navegador no se trasladan automáticamente.
+Exporta una copia JSON desde la web anterior antes de importar en Pages. Esta
+versión es una reconstrucción y la compatibilidad con los datos anteriores no
+está verificada; conserva el respaldo original.
+
 ## Créditos y licencias
 
 Los catálogos y recursos recuperados pueden estar sujetos a licencias y

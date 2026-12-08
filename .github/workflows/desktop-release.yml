@@ -14,6 +14,11 @@ on:
         description: Existing version tag to build
         required: true
         type: string
+      pages_only:
+        description: Deploy current main to Pages without creating a desktop release
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -73,7 +78,7 @@ jobs:
 
   build:
     needs: version
-    if: needs.version.outputs.changed == 'true'
+    if: needs.version.outputs.changed == 'true' && !inputs.pages_only
     strategy:
       fail-fast: false
       matrix:
@@ -219,3 +224,55 @@ jobs:
           version=${TAG%%+*}
           if [[ "$version" == *-* ]]; then options+=(--prerelease); fi
           gh release create "$TAG" dist/* "${options[@]}"
+
+  pages:
+    needs: [version, release]
+    if: ${{ always() && needs.version.result == 'success' && needs.version.outputs.changed == 'true' && (inputs.pages_only || needs.release.result == 'success') }}
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.pages_only && 'main' || needs.version.outputs.commit }}
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test
+      - run: flutter build web --release --base-href /XP_and_Initiative_Tracker/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - name: Check current version
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          version=$(awk '/^version: / { print $2; exit }' pubspec.yaml)
+          current=$(git show origin/main:pubspec.yaml | awk '/^version: / { print $2; exit }')
+          if [[ -z "$version" || "$version" != "$current" ]]; then
+            echo "::error::Not deploying $version: main now specifies $current. This prevents publishing an older version."
+            exit 1
+          fi
+          if [[ "$TAG" != "v$version" && "$TAG" != "v${version%%+*}" ]]; then
+            echo "::error::Tag $TAG does not match the current version $version."
+            exit 1
+          fi
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
