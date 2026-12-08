@@ -80,8 +80,40 @@ falla si su etiqueta ya apunta a otro commit o si la release ya existe.
 También se puede subir una etiqueta `v<versión>` o ejecutar el flujo
 manualmente con una etiqueta existente. Para compatibilidad, estas etiquetas
 pueden omitir el sufijo de compilación `+...`. Los instaladores no están
-firmados ni notarizados, por lo que el sistema operativo puede mostrar
-advertencias.
+firmados por defecto ni notarizados, por lo que el sistema operativo puede
+mostrar advertencias.
+
+### Firma de Windows con SignPath
+
+El flujo de escritorio está preparado para firmar el ejecutable de la app
+antes de crear el instalador y luego firmar el propio instalador. Está
+desactivado hasta configurar SignPath; mientras tanto Windows sigue sin firmar.
+
+1. Solicita acceso en [SignPath Foundation](https://signpath.org/apply) y
+   configura un proyecto con GitHub.com como sistema de compilación confiable.
+   La aceptación depende de sus [condiciones](https://signpath.org/terms.html).
+   Hay que revisar las condiciones de los contenidos y dependencias incluidos.
+2. En SignPath, crea dos configuraciones de artefacto para los ZIP generados
+   por GitHub Actions: una para firmar `xp_and_initiative_tracker.exe` y otra
+   para `xp-initiative-tracker-windows-x64.exe`. Aplica las restricciones de
+   metadatos de producto y versión requeridas por SignPath y verifica ambas
+   configuraciones con muestras reales. No se deben firmar DLL de terceros con
+   el certificado de la Foundation.
+3. En **Settings > Secrets and variables > Actions** de este repositorio,
+   añade el secreto `SIGNPATH_API_TOKEN` y las variables
+   `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`,
+   `SIGNPATH_POLICY_SLUG`, `SIGNPATH_EXE_ARTIFACT_SLUG` y
+   `SIGNPATH_INSTALLER_ARTIFACT_SLUG`. Usa los valores correspondientes de
+   SignPath y no compartas ni subas el token.
+4. Solo cuando el proyecto esté aprobado y configurado, añade la variable
+   `SIGNPATH_ENABLED` con el valor `true`. El flujo solicitará la aprobación
+   de ambas firmas (hasta tres horas por solicitud y seis horas para todo el
+   trabajo) y comprobará cada una. Si falta configuración o falla la firma, no
+   se publica el release de escritorio.
+
+Completa antes los demás requisitos de SignPath. La firma de macOS y su
+notarización requieren configuración de Apple aparte; Linux, Android y la web
+no usan esta integración.
 
 Tras publicar una release, el mismo flujo ejecuta las pruebas, compila la web
 y la despliega en GitHub Pages. En los ajustes del repositorio, selecciona
@@ -89,6 +121,8 @@ y la despliega en GitHub Pages. En los ajustes del repositorio, selecciona
 prevista es `https://miiina1527.github.io/XP_and_Initiative_Tracker/`. Las
 versiones preliminares también se publican. Para evitar un retroceso, el
 despliegue falla si la versión ya no coincide con la de `main`.
+Con la firma activada, un fallo en el release de escritorio también impide
+el despliegue automático de Pages; `pages_only` sigue disponible.
 En el entorno `github-pages`, permite la rama `main` y las etiquetas `v*`
 para que los despliegues por etiqueta no queden bloqueados.
 Para publicar o repetir manualmente la versión actual sin crear otra release,
@@ -100,7 +134,32 @@ Exporta una copia JSON desde la web anterior antes de importar en Pages. Esta
 versión es una reconstrucción y la compatibilidad con los datos anteriores no
 está verificada; conserva el respaldo original.
 
+## Code signing policy
+
+El acceso a la firma de código aún no está aprobado. Si se aprueba:
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org). Hasta entonces,
+los releases de Windows no están firmados mediante SignPath.
+
+- Autora y responsable de cambios: [Miiina1527](https://github.com/Miiina1527).
+- Revisora de contribuciones: [Miiina1527](https://github.com/Miiina1527).
+- Aprobadora de cada solicitud de firma: [Miiina1527](https://github.com/Miiina1527).
+
+### Privacidad
+
+La aplicación guarda localmente las campañas y los datos introducidos; no
+requiere una cuenta ni ofrece sincronización con servidores del proyecto.
+Los respaldos exportados se guardan donde elija la persona usuaria. Los
+servicios del dispositivo y cualquier servicio externo elegido para guardar o
+compartir archivos pueden tratar información según sus propias políticas.
+GitHub aloja las descargas y puede tratar información técnica conforme a su
+[declaración de privacidad](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement).
+No se ha completado una auditoría de privacidad de todas las dependencias.
+
 ## Créditos y licencias
+
+El código propio se distribuye bajo la [licencia MIT](LICENSE). Las licencias y
+derechos de los recursos y componentes de terceros se mantienen por separado.
 
 Los catálogos y recursos recuperados pueden estar sujetos a licencias y
 atribuciones independientes del código de la aplicación. Consulta las

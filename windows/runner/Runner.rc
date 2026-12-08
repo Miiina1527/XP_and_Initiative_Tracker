@@ -95,7 +95,7 @@ BEGIN
             VALUE "InternalName", "xp_and_initiative_tracker" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
             VALUE "OriginalFilename", "xp_and_initiative_tracker.exe" "\0"
-            VALUE "ProductName", "xp_and_initiative_tracker" "\0"
+            VALUE "ProductName", "XP and Initiative Tracker" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
