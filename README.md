@@ -53,6 +53,20 @@ recuperados, no el código fuente original completo del despliegue 1.1.5. No se
 ha verificado la compatibilidad con los datos del despliegue posterior: conserva
 una copia de seguridad antes de intentar migrarlos.
 
+La plataforma Android se ha reconstruido con el identificador original
+`com.miiina.xp_and_initiative_tracker`. No se ha verificado la compatibilidad
+de los datos de la app anterior: prueba primero en un dispositivo de prueba y
+conserva cualquier respaldo antes de actualizar.
+
+Para generar el bundle Android, configura `android/key.properties` con
+`storeFile`, `storePassword`, `keyAlias` y `keyPassword` y ejecuta
+`flutter build appbundle --release --build-name 1.1.5 --build-number 11`.
+El código debe incrementarse para cada subida posterior a Google Play.
+No compartas ni subas el almacén de claves o sus contraseñas; conserva una
+copia segura de ambos. Si se perdió la clave anterior y la app usa Play App
+Signing, solicita en Play Console el restablecimiento de la clave de subida
+con el certificado público de la nueva clave antes de publicar el bundle.
+
 El catálogo de D&D conserva textos recuperados basados en el
 [SRD 5.1](https://www.dndbeyond.com/srd); se contrastaron atributos, CA y PV de
 312 fichas y la XP de 270. Quedan 15 fichas sin verificar contra el SRD. Para
