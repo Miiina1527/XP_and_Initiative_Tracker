@@ -89,6 +89,8 @@ y la despliega en GitHub Pages. En los ajustes del repositorio, selecciona
 prevista es `https://miiina1527.github.io/XP_and_Initiative_Tracker/`. Las
 versiones preliminares también se publican. Para evitar un retroceso, el
 despliegue falla si la versión ya no coincide con la de `main`.
+En el entorno `github-pages`, permite la rama `main` y las etiquetas `v*`
+para que los despliegues por etiqueta no queden bloqueados.
 Para publicar o repetir manualmente la versión actual sin crear otra release,
 ejecuta **Desktop release** desde Actions con una etiqueta existente de esa
 versión y activa `pages_only`. Esto publica el contenido actual de `main`.
